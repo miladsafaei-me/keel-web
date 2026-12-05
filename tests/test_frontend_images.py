@@ -63,6 +63,30 @@ class MediaImageTests(SimpleTestCase):
             self.assertIn(part, html)
         self.assertNotIn(" hidden", html)
 
+    def test_a_ratio_crop_is_centred_at_its_width_and_never_upscaled(self):
+        photo = self.root / "news" / "lead.jpg"
+        photo.parent.mkdir()
+        Image.new("RGB", (1600, 900), (10, 20, 30)).save(photo)
+        wide = images.crop_variant_url("/media/news/lead.jpg", 1200, (16, 9))
+        four = images.crop_variant_url("/media/news/lead.jpg", 1200, (4, 3))
+        square = images.crop_variant_url("/media/news/lead.jpg", 1200, (1, 1))
+        self.assertEqual([(c["width"], c["height"]) for c in (wide, four, square)], [(1200, 675), (1200, 900), (900, 900)])
+        with Image.open(self.file_for(square["url"])) as image:
+            self.assertEqual(image.size, (900, 900))
+        self.assertIsNone(images.crop_variant_url("https://example.com/a.jpg", 1200, (1, 1)))
+
+    def test_body_images_get_their_box_lazy_loading_and_variants(self):
+        photo = self.root / "news" / "chart.jpg"
+        photo.parent.mkdir()
+        Image.new("RGB", (1600, 900)).save(photo)
+        body = '<p>Text</p><img src="/media/news/chart.jpg" alt="A chart"><img src="https://example.com/x.png">'
+        out = images.sized_images_html(body, 800)
+        self.assertIn('width="1600" height="900"', out)
+        self.assertIn('loading="lazy"', out)
+        self.assertIn(".800w.webp 1x", out)
+        self.assertIn('alt="A chart"', out)
+        self.assertIn('<img src="https://example.com/x.png" loading="lazy" decoding="async" alt="">', out)
+
     def test_a_variant_is_cached_for_a_year_and_a_source_is_not(self):
         default = "public, max-age=60"
         self.assertIn("immutable", images.cache_control_for("logos/_v/brand.abc.48w.webp", default))

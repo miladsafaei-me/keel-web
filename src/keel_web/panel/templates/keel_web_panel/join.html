@@ -60,6 +60,9 @@
         {% include "keel_web_admin/panel/_field.html" with field=login_form.username %}
         {% include "keel_web_admin/panel/_field.html" with field=login_form.password %}
         <button type="submit" class="inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 px-4 py-3 text-sm font-medium text-white hover:bg-brand-600">{% icon "lock" class="h-4 w-4" %} Sign in</button>
+        {% url 'password_reset' as password_reset_url %}{% if password_reset_url %}
+        <p class="join-reset text-center text-sm"><a href="{{ password_reset_url }}" class="text-gray-500 underline underline-offset-4 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white/90">Forgot your password?</a></p>
+        {% endif %}
       </form>
 
       {% if signup_form %}

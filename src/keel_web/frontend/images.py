@@ -122,6 +122,9 @@ def _render(source: Path, target: Path, width: int, quality: int, ratio: tuple[i
         fd, tmp = tempfile.mkstemp(dir=target.parent, suffix=".tmp")
         os.close(fd)
         frame.save(tmp, "WEBP", quality=quality, method=6)
+        # mkstemp creates the file owner-only (0600). A variant is a public file that the web server (nginx, a
+        # different user) reads straight from MEDIA_ROOT, so it gets the mode an upload gets.
+        os.chmod(tmp, 0o644)
         os.replace(tmp, target)
         return True
     except Exception:

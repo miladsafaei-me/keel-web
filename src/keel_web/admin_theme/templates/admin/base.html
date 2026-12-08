@@ -1,6 +1,6 @@
-{% load i18n static tz keel_icons keel_admin_theme %}{% admin_theme as theme %}<!DOCTYPE html>
+{% load i18n static tz keel_icons keel_admin_theme %}{% admin_theme as theme %}{% admin_panel_shell as panel %}<!DOCTYPE html>
 {% get_current_language as LANGUAGE_CODE %}{% get_current_language_bidi as LANGUAGE_BIDI %}
-<html lang="{{ LANGUAGE_CODE|default:'en-us' }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr,auto' }}" class="kat" data-theme-default="{{ theme.default_theme }}">
+<html lang="{{ LANGUAGE_CODE|default:'en-us' }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr,auto' }}" class="kat" data-theme-default="{{ theme.default_theme }}"{% if panel.on %} data-theme-source="panel"{% endif %}>
 <head>
 <meta charset="utf-8">
 <title>{% block title %}{% endblock %}</title>
@@ -9,7 +9,8 @@
 {% block blockbots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
 <script src="{% static 'keel_web_admin_theme/js/admin-theme-init.js' %}"></script>
 {% block favicon %}{% if theme.favicon %}<link rel="icon" href="{% static theme.favicon %}">{% endif %}{% endblock %}
-<link rel="stylesheet" href="{% block stylesheet %}{% static 'keel_web_admin_theme/css/admin-theme.css' %}{% endblock %}">
+{% if panel.on %}{{ panel.stylesheets }}
+{% endif %}<link rel="stylesheet" href="{% block stylesheet %}{% static 'keel_web_admin_theme/css/admin-theme.css' %}{% endblock %}">
 {% for sheet in theme.stylesheets %}<link rel="stylesheet" href="{% static sheet %}">
 {% endfor %}{% block dark-mode-vars %}{% endblock %}
 {% block extrastyle %}{% endblock %}
@@ -17,11 +18,28 @@
 <script src="{% static 'keel_web_admin_theme/js/admin-theme.js' %}" defer></script>
 </head>
 
-<body class="kat-body{% if is_popup %} popup{% endif %} {% block bodyclass %}{% endblock %}"
+<body class="{% if panel.on %}kat-panel-body{% else %}kat-body{% endif %}{% if is_popup %} popup{% endif %} {% block bodyclass %}{% endblock %}"
+  {% if panel.on %}x-data="{ darkMode: false, sidebarToggle: false, userMenuOpen: false }"
+  x-init="darkMode = JSON.parse(localStorage.getItem('darkMode')) === true;
+    $watch('darkMode', value => { localStorage.setItem('darkMode', JSON.stringify(value)); document.documentElement.setAttribute('data-theme', value ? 'dark' : 'light'); })"
+  :class="{'dark bg-gray-900': darkMode === true}"
+  x-cloak{% endif %}
   data-admin-utc-offset="{% now 'Z' %}"
   data-admin-server-timezone="{% get_current_timezone as time_zone %}{{ time_zone }}">
 <a href="#content-start" class="kat-skip-link">{% translate 'Skip to main content' %}</a>
 {% block layout %}
+{% if panel.on %}
+{% comment %}
+The staff panel's chrome (KEEL_WEB["admin_theme"]["panel_shell"]): the panel's own sidebar and top bar, the same
+markup keel_web_admin/base_admin.html draws, around the admin's page column.
+{% endcomment %}
+<div class="kat-panel-shell flex h-screen overflow-hidden" id="container">
+  {% include "keel_web_admin/_sidebar.html" with admin_nav=panel.admin_nav brand_name=panel.brand_name %}
+  <div class="kat-panel-shell__main relative flex flex-col flex-1 overflow-x-hidden overflow-y-auto">
+    <div x-show="sidebarToggle" @click="sidebarToggle = false" x-transition.opacity
+         class="fixed inset-0 z-40 bg-gray-900/50 lg:hidden" aria-hidden="true"></div>
+    {% include "keel_web_admin/_navbar.html" %}
+{% else %}
 <div class="kat-shell{% if is_popup %} kat-shell--popup{% endif %}" id="container">
   {% if not is_popup and has_permission %}
     {% block nav-sidebar %}{% include "admin/nav_sidebar.html" %}{% endblock %}
@@ -86,8 +104,9 @@
     </header>
     {% endblock %}
     {% endif %}
+{% endif %}
 
-    <main id="content-start" class="kat-page" tabindex="-1">
+    <main id="content-start" class="kat-page{% if panel.on %} kat-body kat-page--in-panel{% endif %}" tabindex="-1">
       <div class="kat-page__inner">
         {% block messages %}
           {% if messages %}
@@ -135,5 +154,6 @@
 </div>
 {% endblock layout %}
 {% block extrabody %}{% endblock extrabody %}
+{% if panel.on %}<script src="{% static 'keel_web_client/vendor/alpine/alpine.min.js' %}" defer></script>{% endif %}
 </body>
 </html>

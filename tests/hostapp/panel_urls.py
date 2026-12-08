@@ -18,3 +18,11 @@ def nav(request):
 
 def cards(request):
     return [{"label": "Things", "value": 3, "icon": "calendar"}]
+
+
+def admin_nav(request):
+    """A sidebar with plain paths, for the admin drawn inside the panel's chrome (no panel URLconf needed)."""
+    return [{"label": "Readers", "items": [
+        {"label": "Editor groups", "icon": "users", "url": "/staff-admin/auth/group/",
+         "match_prefix": "/staff-admin/auth/group/"},
+    ]}]

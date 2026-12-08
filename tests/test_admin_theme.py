@@ -75,6 +75,27 @@ class AdminThemePagesTests(TestCase):
         self.assertIn("Acme", html)
         self.assertIn("Back office", html)
 
+    @override_settings(KEEL_WEB={
+        "admin_theme": {"panel_shell": True},
+        "admin_shell": {"brand_name": "Panel Site", "nav": "tests.hostapp.panel_urls.admin_nav", "client_url": None,
+                        "stylesheet": "keel_web_client/css/client.css", "stylesheets": ("host/panel-skin.css",)},
+    })
+    def test_panel_shell_draws_the_admin_inside_the_panel_chrome(self):
+        html = self.get_themed("/staff-admin/auth/group/")
+        self.assertIn('class="kat-panel-shell', html)
+        self.assertIn("ta-sidebar", html)
+        self.assertNotIn('class="kat-sidebar"', html)
+        self.assertIn("Panel Site", html)
+        self.assertIn("Editor groups", html)
+        self.assertIn("host/panel-skin.css", html)
+        self.assertIn('data-theme-source="panel"', html)
+        self.assertRegex(html, r'<main id="content-start" class="kat-page kat-body kat-page--in-panel"')
+        # A popup and the sign-in page keep the admin's own layout.
+        popup = self.get_themed("/staff-admin/auth/group/add/?_popup=1")
+        self.assertNotIn("kat-panel-shell", popup)
+        self.client.logout()
+        self.assertNotIn("kat-panel-shell", self.get_themed("/staff-admin/login/"))
+
     def test_boolean_icons_are_replaced(self):
         from django.contrib.staticfiles import finders
 

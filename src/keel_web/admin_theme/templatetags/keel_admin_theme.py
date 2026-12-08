@@ -62,7 +62,27 @@ def admin_theme(context):
         "login_title": admin_theme_setting("login_title"),
         "login_text": admin_theme_setting("login_text"),
         "default_theme": default_theme if default_theme in ("auto", "light", "dark") else "auto",
+        "panel_shell": bool(admin_theme_setting("panel_shell")),
     }
+
+
+@register.simple_tag(takes_context=True)
+def admin_panel_shell(context):
+    """What the staff panel's chrome needs on an admin page drawn inside it (``panel_shell``).
+
+    ``on`` is true when the host asked for it and the page is a signed-in staff page, not a popup or the sign-in.
+    Then come the panel's sidebar for this request, its brand and its stylesheets as ready ``<link>`` tags. The shell
+    is imported only then, so a host without ``keel_web.admin_shell`` never touches it.
+    """
+    request = context.get("request")
+    on = (admin_theme_setting("panel_shell") and request is not None and not context.get("is_popup")
+          and bool(context.get("has_permission")))
+    if not on:
+        return {"on": False}
+    from keel_web.admin_shell.context import panel_context
+    from keel_web.admin_shell.templatetags.keel_panel import panel_stylesheets
+
+    return {"on": True, **panel_context(request), "stylesheets": panel_stylesheets()}
 
 
 @register.simple_tag(takes_context=True)

@@ -260,6 +260,13 @@ _DEFAULTS = {
         "login_text": "Enter your username and password to reach the panel.",
         # "auto" follows the system; "light" or "dark" fixes the first visit.
         "default_theme": "auto",
+        # True draws every Django admin page inside the staff panel's own chrome
+        # (keel_web.admin_shell): its sidebar (KEEL_WEB["admin_shell"]["nav"]), its
+        # top bar, its stylesheets and its light/dark switch, so the panel has one
+        # layout whichever package drew the page. The admin's own sidebar, top bar
+        # and theme switch step aside. Needs keel_web.admin_shell and
+        # keel_web.client in INSTALLED_APPS.
+        "panel_shell": False,
     },
     "admin_shell": {
         "brand_name": "",

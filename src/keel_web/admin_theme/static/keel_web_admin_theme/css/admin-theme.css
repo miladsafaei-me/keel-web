@@ -412,7 +412,8 @@ body.kat-body {
   border: 0;
 }
 
-.kat-body .kat-skip-link {
+.kat-body .kat-skip-link,
+.kat-panel-body .kat-skip-link {
   position: absolute;
   inset-inline-start: var(--kat-space-4);
   inset-block-start: calc(var(--kat-space-16) * -1);
@@ -423,12 +424,28 @@ body.kat-body {
   color: var(--kat-on-brand);
 }
 
-.kat-body .kat-skip-link:focus {
+.kat-body .kat-skip-link:focus,
+.kat-panel-body .kat-skip-link:focus {
   inset-block-start: var(--kat-space-4);
   color: var(--kat-on-brand);
 }
 
 /* Shell: sidebar, top bar and the page column */
+
+/*
+  Inside the staff panel's chrome (KEEL_WEB["admin_theme"]["panel_shell"]): the panel draws the sidebar and the top
+  bar, and the admin's page column carries .kat-body itself, so the theme's element rules stay inside the content
+  and never reach the panel's own markup. The ground is the panel's own, so the page sits on the same grey as every
+  other panel page.
+*/
+.kat-page--in-panel {
+  flex: 1 0 auto;
+  color: var(--kat-text);
+  font-family: var(--kat-font-body);
+  font-size: var(--kat-text-sm);
+  line-height: var(--kat-lh-sm);
+  -webkit-font-smoothing: antialiased;
+}
 
 .kat-shell {
   display: flex;

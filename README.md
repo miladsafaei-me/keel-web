@@ -426,6 +426,7 @@ Wire it:
 | `nav_links` | `()` | Extra sidebar links: `({"label", "url", "icon"}, ...)`; `url` is a path or URL name. |
 | `login_title` / `login_text` | `Sign in` / one line | Copy of the sign-in page. |
 | `default_theme` | `"auto"` | First-visit theme: `auto`, `light` or `dark`. The visitor's choice is kept per browser. |
+| `panel_shell` | `False` | `True` draws every admin page inside the staff panel's own chrome (`keel_web.admin_shell`): its sidebar from `KEEL_WEB["admin_shell"]["nav"]`, its top bar and user menu, its stylesheets and its light/dark switch. The admin's own sidebar and top bar step aside, so a host whose panel links into the admin (comment moderation, site data) shows one layout everywhere. Needs `keel_web.admin_shell` and `keel_web.client` installed. |
 
 Restyling is done with tokens only: every colour, size and space in
 `keel_web_admin_theme/css/admin-theme.css` is a `--kat-*` custom property on `:root`

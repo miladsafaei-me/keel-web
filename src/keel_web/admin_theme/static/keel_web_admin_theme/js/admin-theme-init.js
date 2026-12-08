@@ -13,6 +13,14 @@
   } catch (error) {
     stored = null;
   }
+  if (root.getAttribute("data-theme-source") === "panel") {
+    /* Inside the staff panel's chrome the panel's own switch rules, so both follow one choice. */
+    try {
+      stored = window.localStorage.getItem("darkMode") === "true" ? "dark" : "light";
+    } catch (error) {
+      stored = "light";
+    }
+  }
   var choice = stored || root.getAttribute("data-theme-default") || "auto";
   if (choice !== "light" && choice !== "dark") {
     choice = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";

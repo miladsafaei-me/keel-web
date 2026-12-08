@@ -2,6 +2,8 @@
 
     {% load keel_frontend %}
     {% css_bundle "site" %}                      one <link>, or one per source when unbuilt
+    {% css_bundle_inline "site" %}               the built bundle in a <style>, else the links above
+    {% inline_static_script "site/theme.js" %}   a small static script written into the page
     {% icon_font_preload %}                      preload for the solid icon font in use
     {% media_img url 48 48 class="logo" alt="" %}  <img> with WebP src + 1x/2x srcset
 """
@@ -11,6 +13,8 @@ from __future__ import annotations
 import posixpath
 
 from django import template
+from django.conf import settings
+from django.contrib.staticfiles import finders
 from django.templatetags.static import static
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
@@ -50,6 +54,31 @@ def css_bundle(name):
                 continue
         links.append(_link(static(path)))
     return mark_safe("\n".join(links))
+
+
+@register.simple_tag
+def css_bundle_inline(name):
+    """The built bundle ``name`` written into a ``<style>`` element, so the first paint waits for no stylesheet
+    request; the ``<link>`` tags of ``css_bundle`` when the bundle is not built."""
+    if not bundles.use_bundle(name):
+        return css_bundle(name)
+    return format_html("<style>{}</style>", mark_safe(bundles.inline_css(name)))
+
+
+_SCRIPTS: dict[str, str] = {}
+
+
+@register.simple_tag
+def inline_static_script(path):
+    """A small static script (a theme switch that must run before the first paint, say) written into a ``<script>``
+    element, so it costs no render-blocking request. Read once per process outside DEBUG."""
+    if path not in _SCRIPTS or settings.DEBUG:
+        found = finders.find(path)
+        if not found:
+            raise template.TemplateSyntaxError(f"inline_static_script: no static file {path!r}")
+        with open(found, encoding="utf-8") as handle:
+            _SCRIPTS[path] = handle.read().strip().replace("</", "<\\/")
+    return format_html("<script>{}</script>", mark_safe(_SCRIPTS[path]))
 
 
 @register.simple_tag

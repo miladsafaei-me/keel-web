@@ -231,7 +231,7 @@ _DEFAULTS = {
             "scan_roots": (),
             "skip_dirs": None,
         },
-        "media_variants": {"dir": "_v", "quality": 82, "max_age": 31536000},
+        "media_variants": {"dir": "_v", "quality": 82, "max_age": 31536000, "max_bytes_per_pixel": None, "min_quality": 40},
     },
     # keel_web.admin_theme: the staff-panel look for the stock Django admin. See
     # README.md, "Admin theme".

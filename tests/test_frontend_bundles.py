@@ -77,3 +77,29 @@ class CssBundleTests(SimpleTestCase):
         self.assertTrue((self.static / "keel_frontend" / "site.css").is_file())
         self.assertTrue((self.static / "keel_frontend" / "home.css").is_file())
         self.assertFalse(stale.exists())
+
+    def test_a_built_bundle_is_minified_and_keeps_strings(self):
+        self.use({"min": ["css/min.css"]})
+        (self.static / "css" / "min.css").write_text(
+            '/* note */\n.a  ,  .b > .c {\n  content : "x  /* y */  z" ;\n}\n'
+            "@media screen and (min-width: 40em) { .d { margin: calc(1px + 2px) ; } }\n"
+        )
+        self.assertEqual(
+            bundles.render("min"),
+            '.a,.b>.c{content :"x  /* y */  z"}@media screen and (min-width:40em){.d{margin:calc(1px + 2px)}}\n',
+        )
+
+    def test_an_inline_bundle_is_a_style_element_with_static_urls(self):
+        bundles.build_all()
+        html = self.render('{% css_bundle_inline "site" %}')
+        self.assertTrue(html.startswith("<style>") and html.endswith("</style>"))
+        self.assertIn("url('/static/vendor/fonts/inter.woff2')", html)
+        self.assertIn("url('/static/img/ground.png')", html)
+
+    def test_an_unbuilt_inline_bundle_falls_back_to_links(self):
+        self.assertEqual(self.render('{% css_bundle_inline "site" %}').count("<link"), 2)
+
+    def test_a_static_script_is_written_into_the_page(self):
+        (self.static / "js").mkdir()
+        (self.static / "js" / "theme.js").write_text("var a = '</b>';\n")
+        self.assertEqual(self.render('{% inline_static_script "js/theme.js" %}'), "<script>var a = '<\\/b>';</script>")

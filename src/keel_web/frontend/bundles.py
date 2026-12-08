@@ -20,6 +20,17 @@ build.
 **Relative ``url()`` targets** are rewritten from each source's directory to the
 bundle's, so fonts and images keep resolving and the manifest storage still hashes
 them. Absolute paths, full URLs and ``data:`` URIs are left as written.
+
+**Minified.** A built bundle has its comments and needless whitespace removed
+(``minify_css``), which Lighthouse otherwise reports as "Minify CSS". Strings are never
+touched, and no space next to a parenthesis is removed (``and (`` in a media query
+needs it).
+
+**Inlined (``{% css_bundle_inline %}``).** Even one stylesheet holds the first paint for a
+round trip, and Lighthouse's "Render-blocking requests" and "Network dependency tree"
+report it. A small site can write the built bundle into a ``<style>`` element instead;
+``inline_css`` gives its text with every relative ``url()`` turned into the hashed static
+URL, so the fonts it names still resolve from the page.
 """
 
 from __future__ import annotations
@@ -28,7 +39,9 @@ import posixpath
 import re
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.staticfiles import finders
+from django.templatetags.static import static
 from django.core.exceptions import ImproperlyConfigured
 
 from ..config import frontend_setting
@@ -106,6 +119,24 @@ def rebase_urls(css: str, source_path: str, bundle_path: str) -> str:
     return _URL_RE.sub(replace, css)
 
 
+_STRING_OR_COMMENT = re.compile(r"""("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|/\*.*?\*/""", re.S)
+_STRING = re.compile(r"""("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')""", re.S)
+
+
+def _squeeze(text: str) -> str:
+    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"\s*([{};,>])\s*", r"\1", text)
+    text = re.sub(r":\s+", ":", text)
+    return text.replace(";}", "}")
+
+
+def minify_css(css: str) -> str:
+    """``css`` without comments or needless whitespace; strings are kept exactly."""
+    css = _STRING_OR_COMMENT.sub(lambda m: m.group(1) or "", css)
+    parts = _STRING.split(css)
+    return "".join(part if i % 2 else _squeeze(part) for i, part in enumerate(parts)).strip() + "\n"
+
+
 def render(name: str) -> str:
     parts, missing = [], []
     for path in sources(name):
@@ -114,10 +145,41 @@ def render(name: str) -> str:
             missing.append(path)
             continue
         css = found.read_text(encoding="utf-8")
-        parts.append(f"/* {path} */\n{rebase_urls(css, path, static_path(name))}")
+        parts.append(rebase_urls(css, path, static_path(name)))
     if missing:
         raise FileNotFoundError(f"CSS bundle {name!r}: sources not found: {', '.join(missing)}")
-    return "\n".join(parts) + "\n"
+    return minify_css("\n".join(parts))
+
+
+_INLINE: dict[str, str] = {}
+
+
+def inline_css(name: str) -> str:
+    """The built bundle's text for a ``<style>`` element: each relative ``url()`` becomes its hashed static URL.
+    Read once per process outside DEBUG."""
+    if name in _INLINE and not settings.DEBUG:
+        return _INLINE[name]
+    path = static_path(name)
+    css = (output_root() / path).read_text(encoding="utf-8")
+    bundle_dir = posixpath.dirname(path)
+
+    def absolute(match: re.Match[str]) -> str:
+        target = match.group("target").strip()
+        if target.startswith(_ABSOLUTE):
+            return match.group(0)
+        cut = min((i for i in (target.find("?"), target.find("#")) if i >= 0), default=len(target))
+        resolved = posixpath.normpath(posixpath.join(bundle_dir, target[:cut]))
+        try:
+            url = static(resolved)
+        except ValueError:
+            # Not in the manifest (a file collectstatic never saw): the plain static URL still resolves.
+            url = settings.STATIC_URL + resolved
+        return f"url('{url}{target[cut:]}')"
+
+    # A "</style" inside the text would end the element early.
+    css = _URL_RE.sub(absolute, css).replace("</", "<\\/")
+    _INLINE[name] = css
+    return css
 
 
 def build_all() -> list[tuple[str, int]]:

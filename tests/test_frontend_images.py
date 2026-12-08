@@ -91,3 +91,16 @@ class MediaImageTests(SimpleTestCase):
         default = "public, max-age=60"
         self.assertIn("immutable", images.cache_control_for("logos/_v/brand.abc.48w.webp", default))
         self.assertEqual(images.cache_control_for("logos/brand.png", default), default)
+
+    def test_a_byte_budget_lowers_the_quality_of_a_heavy_photo(self):
+        import random
+
+        rng = random.Random(7)
+        noisy = Image.new("RGB", (400, 300))
+        noisy.putdata([(rng.randrange(256), rng.randrange(256), rng.randrange(256)) for _ in range(400 * 300)])
+        noisy.save(self.root / "logos" / "noise.png")
+        plain = images.variant_url("/media/logos/noise.png", 400)
+        with override_settings(KEEL_WEB={"frontend": {"media_variants": {"max_bytes_per_pixel": 0.5}}}):
+            budgeted = images.variant_url("/media/logos/noise.png", 400)
+        self.assertNotEqual(plain, budgeted)
+        self.assertLess(self.file_for(budgeted).stat().st_size, self.file_for(plain).stat().st_size)

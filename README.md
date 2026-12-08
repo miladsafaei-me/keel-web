@@ -217,12 +217,23 @@ KEEL_WEB = {
   concatenates each bundle with relative `url()`s rebased. `--check` only verifies sources.
 - **`{% css_bundle "site" %}`** links the built bundle when `enabled` and the file exists,
   otherwise every source (the icon subset falls back to the stock stylesheet), so an
-  unbuilt tree always renders.
+  unbuilt tree always renders. A built bundle is minified (comments and needless
+  whitespace removed, strings kept).
+- **`{% css_bundle_inline "site" %}`** writes the built bundle into a `<style>` element,
+  with every relative `url()` turned into its hashed static URL, so the first paint waits
+  for no stylesheet request ("Render-blocking requests", "Network dependency tree").
+  Falls back to `css_bundle`'s links when the bundle is not built. Worth it while a page's
+  CSS is a few tens of kilobytes compressed.
+- **`{% inline_static_script "site/theme.js" %}`** writes a small static script into a
+  `<script>` element, for code that must run before the first paint.
 - **`{% icon_font_preload %}`** preloads the solid icon font actually in use.
 - **`{% media_img url 48 48 class="logo" alt="" %}`** writes an `<img>` whose `src` is a
   WebP at the box width and whose `srcset` adds 2x, generated once beside the source under
   `_v/` with a name that changes when the source does. Non-media, SVG, external and missing
   files pass through. Serve `_v/` files with `images.cache_control_for(path, default)`.
+  `media_variants["max_bytes_per_pixel"]` (off by default) caps a variant's weight: a
+  heavier encode is retried at a lower quality, down to `min_quality` (40). About 0.14
+  keeps Lighthouse's "Improve image delivery" quiet.
 
 An icon class assembled at runtime, or stored in database content, is invisible to the
 scan and renders as nothing; keep icon names literal.

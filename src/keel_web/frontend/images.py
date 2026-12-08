@@ -13,6 +13,10 @@ with an immutable one-year lifetime (``cache_control_for``). A variant is made o
 use and written atomically, so two workers rendering the same page cannot leave half a
 file. No upscaling: a source narrower than the requested width keeps its own width.
 
+**Byte budget.** With ``max_bytes_per_pixel`` set in ``media_variants``, a variant is encoded at the
+configured quality only when it fits; a heavier one is encoded at a lower quality, never below ``min_quality``
+(``_fitting_quality``). The budget is part of the signature, so turning it on renames every variant.
+
 **Ratio crops.** ``crop_variant_url(url, width, ratio)`` cuts the largest centred
 ``ratio`` box out of the source and serves it at ``width`` (``<stem>.<signature>.<w>x<h>.webp``),
 for the 16:9, 4:3 and 1:1 images an article's structured data names. It never upscales either:
@@ -61,7 +65,9 @@ def _target(url: str, suffix: str):
     root, source = found
     conf = frontend_setting("media_variants")
     stat = source.stat()
-    signature = hashlib.sha1(f"{stat.st_size}:{stat.st_mtime_ns}:{conf['quality']}".encode()).hexdigest()[:10]
+    budget = conf.get("max_bytes_per_pixel")
+    key = f"{stat.st_size}:{stat.st_mtime_ns}:{conf['quality']}" + (f":{budget}" if budget else "")
+    signature = hashlib.sha1(key.encode()).hexdigest()[:10]
     return root, source, source.parent / conf["dir"] / f"{source.stem}.{signature}.{suffix}.webp", conf["quality"]
 
 
@@ -121,7 +127,7 @@ def _render(source: Path, target: Path, width: int, quality: int, ratio: tuple[i
         target.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=target.parent, suffix=".tmp")
         os.close(fd)
-        frame.save(tmp, "WEBP", quality=quality, method=6)
+        frame.save(tmp, "WEBP", quality=_fitting_quality(frame, quality), method=6)
         # mkstemp creates the file owner-only (0600). A variant is a public file that the web server (nginx, a
         # different user) reads straight from MEDIA_ROOT, so it gets the mode an upload gets.
         os.chmod(tmp, 0o644)
@@ -131,6 +137,31 @@ def _render(source: Path, target: Path, width: int, quality: int, ratio: tuple[i
         if tmp and os.path.exists(tmp):
             os.unlink(tmp)
         return False
+
+
+def _fitting_quality(frame, quality: int) -> int:
+    """The quality to encode ``frame`` at: ``quality``, or lower until the file fits the byte budget.
+
+    With ``media_variants["max_bytes_per_pixel"]`` set, a detailed photo that would come out heavier than that many
+    bytes per pixel is tried again in steps of ten, down to ``min_quality``. Lighthouse's "Improve image delivery"
+    flags a WebP above about 0.17 bytes per pixel. The trials use the fast encoder; the file is then written with
+    the slow one, which only comes out smaller.
+    """
+    conf = frontend_setting("media_variants")
+    budget = conf.get("max_bytes_per_pixel")
+    if not budget:
+        return quality
+    import io
+
+    limit = budget * frame.width * frame.height
+    floor = conf.get("min_quality", 40)
+    while quality > floor:
+        buffer = io.BytesIO()
+        frame.save(buffer, "WEBP", quality=quality, method=2)
+        if buffer.tell() <= limit:
+            break
+        quality = max(floor, quality - 10)
+    return quality
 
 
 def img_attrs(url: str, width, height) -> dict:

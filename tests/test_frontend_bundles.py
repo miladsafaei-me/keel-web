@@ -103,3 +103,55 @@ class CssBundleTests(SimpleTestCase):
         (self.static / "js").mkdir()
         (self.static / "js" / "theme.js").write_text("var a = '</b>';\n")
         self.assertEqual(self.render('{% inline_static_script "js/theme.js" %}'), "<script>var a = '<\\/b>';</script>")
+
+
+class PurgeTests(SimpleTestCase):
+    CSS = (
+        ":root{--a:1}body{margin:0}.used{color:red}.gone{color:blue}.used,.gone{x:1}"
+        '.used:hover,.used:not(.gone){y:1}[data-theme="dark"] .used{z:1}#hero .used{w:1}.js-open{v:1}'
+        "@media (min-width:40em){.gone{a:1}.used{b:1}}@media print{.gone{c:1}}"
+        "@font-face{font-family:X;src:url(x.woff2)}@keyframes spin{to{transform:rotate(1turn)}}"
+        '.used::after{content:"}"}'
+    )
+
+    def test_rules_for_absent_components_go_and_the_rest_stay(self):
+        from keel_web.frontend.purge import purge_css
+
+        html = '<html data-theme="light"><body><div id="hero" class="used other">x</div></body></html>'
+        self.assertEqual(
+            purge_css(self.CSS, html, safelist=("js-*",)),
+            ":root{--a:1}body{margin:0}.used{color:red}.used{x:1}"
+            '.used:hover,.used:not(.gone){y:1}[data-theme="dark"] .used{z:1}#hero .used{w:1}.js-open{v:1}'
+            "@media (min-width:40em){.used{b:1}}"
+            "@font-face{font-family:X;src:url(x.woff2)}@keyframes spin{to{transform:rotate(1turn)}}"
+            '.used::after{content:"}"}',
+        )
+
+    def test_the_middleware_trims_only_marked_styles(self):
+        from django.http import HttpResponse
+
+        from keel_web.frontend.purge import PurgeInlineCssMiddleware
+
+        page = '<style data-keel-purge>.a{x:1}.b{y:1}</style><style>.b{z:1}</style><p class="a">'
+        response = PurgeInlineCssMiddleware(lambda request: HttpResponse(page))(None)
+        self.assertEqual(response.content.decode(), '<style data-keel-purge>.a{x:1}</style><style>.b{z:1}</style><p class="a">')
+
+
+class SplitStatesTests(SimpleTestCase):
+    def test_interaction_rules_go_to_the_later_part(self):
+        from keel_web.frontend.purge import split_states
+
+        first, later = split_states(
+            ".a{x:1}.a:hover{y:1}.a:hover,.b{z:1}.a:focus-visible{w:1}"
+            "@media (hover:hover){.a:hover{v:1}}@media (min-width:40em){.a{u:1}.a:active{t:1}}"
+        )
+        self.assertEqual(first, ".a{x:1}.a:hover,.b{z:1}@media (min-width:40em){.a{u:1}}")
+        self.assertEqual(later, ".a:hover{y:1}.a:focus-visible{w:1}@media (hover:hover){.a:hover{v:1}}"
+                                "@media (min-width:40em){.a:active{t:1}}")
+
+    def test_hidden_components_named_in_defer_classes_go_later(self):
+        from keel_web.frontend.purge import split_states
+
+        with override_settings(KEEL_WEB={"frontend": {"defer_classes": ("drawer",)}}):
+            first, later = split_states(".a{x:1}.drawer__panel{y:1}.drawer,.a{z:1}.side-drawer{w:1}")
+        self.assertEqual((first, later), (".a{x:1}.drawer,.a{z:1}.side-drawer{w:1}", ".drawer__panel{y:1}"))

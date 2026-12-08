@@ -224,6 +224,12 @@ KEEL_WEB = {
   for no stylesheet request ("Render-blocking requests", "Network dependency tree").
   Falls back to `css_bundle`'s links when the bundle is not built. Worth it while a page's
   CSS is a few tens of kilobytes compressed.
+  `purge=True` marks it for `keel_web.frontend.purge.PurgeInlineCssMiddleware` (place it inside any page
+  cache), which trims each page's copy to the rules whose classes, ids and elements appear in that page
+  (`purge_safelist` keeps classes only script adds). `defer_states=True` moves hover, focus and press rules,
+  and the rules of components named in `defer_classes` (a drawer, a search panel hidden at first paint), to
+  `<name>.later.css`, linked as `media="print" data-keel-deferred` for a host script to switch on. Together
+  they keep Lighthouse's "Reduce unused CSS" under its 10 KB line.
 - **`{% inline_static_script "site/theme.js" %}`** writes a small static script into a
   `<script>` element, for code that must run before the first paint.
 - **`{% icon_font_preload %}`** preloads the solid icon font actually in use.
@@ -233,7 +239,8 @@ KEEL_WEB = {
   files pass through. Serve `_v/` files with `images.cache_control_for(path, default)`.
   `media_variants["max_bytes_per_pixel"]` (off by default) caps a variant's weight: a
   heavier encode is retried at a lower quality, down to `min_quality` (40). About 0.14
-  keeps Lighthouse's "Improve image delivery" quiet.
+  keeps Lighthouse's "Improve image delivery" quiet. A grainy photo that stays over budget at the floor is
+  softened by a blur of up to `soften_radius` px (off by default) and tried again.
 
 An icon class assembled at runtime, or stored in database content, is invisible to the
 scan and renders as nothing; keep icon names literal.

@@ -3,6 +3,7 @@
     {% load keel_frontend %}
     {% css_bundle "site" %}                      one <link>, or one per source when unbuilt
     {% css_bundle_inline "site" %}               the built bundle in a <style>, else the links above
+    {% css_bundle_inline "site" purge=True %}    the same, trimmed per page by PurgeInlineCssMiddleware
     {% inline_static_script "site/theme.js" %}   a small static script written into the page
     {% icon_font_preload %}                      preload for the solid icon font in use
     {% media_img url 48 48 class="logo" alt="" %}  <img> with WebP src + 1x/2x srcset
@@ -57,12 +58,23 @@ def css_bundle(name):
 
 
 @register.simple_tag
-def css_bundle_inline(name):
+def css_bundle_inline(name, purge=False, defer_states=False):
     """The built bundle ``name`` written into a ``<style>`` element, so the first paint waits for no stylesheet
-    request; the ``<link>`` tags of ``css_bundle`` when the bundle is not built."""
+    request; the ``<link>`` tags of ``css_bundle`` when the bundle is not built.
+
+    ``purge=True`` marks the element for ``keel_web.frontend.purge.PurgeInlineCssMiddleware``, which trims it to the
+    rules the page can use. ``defer_states=True`` leaves the hover, focus and press rules out of it and links them
+    as ``<link rel="stylesheet" media="print" data-keel-deferred>``: a host script sets ``media="all"`` once the page
+    has loaded (``document.querySelectorAll("link[data-keel-deferred]")``)."""
     if not bundles.use_bundle(name):
         return css_bundle(name)
-    return format_html("<style>{}</style>", mark_safe(bundles.inline_css(name)))
+    opening = "<style data-keel-purge>" if purge else "<style>"
+    html = format_html("{}{}</style>", mark_safe(opening), mark_safe(bundles.inline_css(name, first_only=defer_states)))
+    if defer_states:
+        html += format_html(
+            '<link rel="stylesheet" href="{}" media="print" data-keel-deferred>', static(bundles.later_path(name))
+        )
+    return html
 
 
 _SCRIPTS: dict[str, str] = {}

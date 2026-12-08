@@ -15,7 +15,8 @@ file. No upscaling: a source narrower than the requested width keeps its own wid
 
 **Byte budget.** With ``max_bytes_per_pixel`` set in ``media_variants``, a variant is encoded at the
 configured quality only when it fits; a heavier one is encoded at a lower quality, never below ``min_quality``
-(``_fitting_quality``). The budget is part of the signature, so turning it on renames every variant.
+and, when even that is too heavy, softened by a slight blur up to ``soften_radius`` (``_fitting_encoding``). The
+budget, the floor and the radius are part of the signature, so changing any of them renames every variant.
 
 **Ratio crops.** ``crop_variant_url(url, width, ratio)`` cuts the largest centred
 ``ratio`` box out of the source and serves it at ``width`` (``<stem>.<signature>.<w>x<h>.webp``),
@@ -66,7 +67,9 @@ def _target(url: str, suffix: str):
     conf = frontend_setting("media_variants")
     stat = source.stat()
     budget = conf.get("max_bytes_per_pixel")
-    key = f"{stat.st_size}:{stat.st_mtime_ns}:{conf['quality']}" + (f":{budget}" if budget else "")
+    key = f"{stat.st_size}:{stat.st_mtime_ns}:{conf['quality']}"
+    if budget:
+        key += f":{budget}:{conf.get('min_quality', 40)}:{conf.get('soften_radius', 0)}"
     signature = hashlib.sha1(key.encode()).hexdigest()[:10]
     return root, source, source.parent / conf["dir"] / f"{source.stem}.{signature}.{suffix}.webp", conf["quality"]
 
@@ -127,7 +130,8 @@ def _render(source: Path, target: Path, width: int, quality: int, ratio: tuple[i
         target.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=target.parent, suffix=".tmp")
         os.close(fd)
-        frame.save(tmp, "WEBP", quality=_fitting_quality(frame, quality), method=6)
+        frame, quality = _fitting_encoding(frame, quality)
+        frame.save(tmp, "WEBP", quality=quality, method=6)
         # mkstemp creates the file owner-only (0600). A variant is a public file that the web server (nginx, a
         # different user) reads straight from MEDIA_ROOT, so it gets the mode an upload gets.
         os.chmod(tmp, 0o644)
@@ -139,29 +143,42 @@ def _render(source: Path, target: Path, width: int, quality: int, ratio: tuple[i
         return False
 
 
-def _fitting_quality(frame, quality: int) -> int:
-    """The quality to encode ``frame`` at: ``quality``, or lower until the file fits the byte budget.
+def _fitting_encoding(frame, quality: int):
+    """``(frame, quality)`` to write: ``frame`` at ``quality``, or a lighter encoding that fits the byte budget.
 
     With ``media_variants["max_bytes_per_pixel"]`` set, a detailed photo that would come out heavier than that many
     bytes per pixel is tried again in steps of ten, down to ``min_quality``. Lighthouse's "Improve image delivery"
-    flags a WebP above about 0.17 bytes per pixel. The trials use the fast encoder; the file is then written with
-    the slow one, which only comes out smaller.
+    flags a WebP above about 0.17 bytes per pixel. A grainy photo (sensor noise, bokeh) can stay over budget even at
+    the floor; it is then softened by a Gaussian blur of up to ``soften_radius`` pixels, which removes the grain the
+    encoder spends its bytes on, and the quality ladder runs again from the top. The trials use the fast encoder;
+    the file is then written with the slow one, which only comes out smaller.
     """
     conf = frontend_setting("media_variants")
     budget = conf.get("max_bytes_per_pixel")
     if not budget:
-        return quality
+        return frame, quality
     import io
+
+    from PIL import ImageFilter
 
     limit = budget * frame.width * frame.height
     floor = conf.get("min_quality", 40)
-    while quality > floor:
-        buffer = io.BytesIO()
-        frame.save(buffer, "WEBP", quality=quality, method=2)
-        if buffer.tell() <= limit:
-            break
-        quality = max(floor, quality - 10)
-    return quality
+    radius = conf.get("soften_radius", 0)
+    softenings = [0] + ([radius / 2, radius] if radius else [])
+    candidate = (frame, floor)
+    for blur in softenings:
+        source = frame.filter(ImageFilter.GaussianBlur(blur)) if blur else frame
+        step = quality
+        while True:
+            buffer = io.BytesIO()
+            source.save(buffer, "WEBP", quality=step, method=2)
+            candidate = (source, step)
+            if buffer.tell() <= limit:
+                return candidate
+            if step <= floor:
+                break
+            step = max(floor, step - 10)
+    return candidate
 
 
 def img_attrs(url: str, width, height) -> dict:

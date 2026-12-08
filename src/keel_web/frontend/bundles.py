@@ -65,6 +65,11 @@ def static_path(name: str) -> str:
     return f"{frontend_setting('bundle_dir')}/{name}.css"
 
 
+def later_path(name: str) -> str:
+    """The bundle's interaction rules (hover, focus, press), written beside it for ``defer_states``."""
+    return f"{frontend_setting('bundle_dir')}/{name}.later.css"
+
+
 def output_root() -> Path | None:
     configured = frontend_setting("output_dir")
     return Path(configured) if configured else None
@@ -154,13 +159,19 @@ def render(name: str) -> str:
 _INLINE: dict[str, str] = {}
 
 
-def inline_css(name: str) -> str:
+def inline_css(name: str, first_only: bool = False) -> str:
     """The built bundle's text for a ``<style>`` element: each relative ``url()`` becomes its hashed static URL.
+    With ``first_only`` the interaction rules (``purge.split_states``) are left out: they load from ``later_path``.
     Read once per process outside DEBUG."""
-    if name in _INLINE and not settings.DEBUG:
-        return _INLINE[name]
+    key = f"{name}:{first_only}"
+    if key in _INLINE and not settings.DEBUG:
+        return _INLINE[key]
     path = static_path(name)
     css = (output_root() / path).read_text(encoding="utf-8")
+    if first_only:
+        from .purge import split_states
+
+        css = split_states(css)[0]
     bundle_dir = posixpath.dirname(path)
 
     def absolute(match: re.Match[str]) -> str:
@@ -178,7 +189,7 @@ def inline_css(name: str) -> str:
 
     # A "</style" inside the text would end the element early.
     css = _URL_RE.sub(absolute, css).replace("</", "<\\/")
-    _INLINE[name] = css
+    _INLINE[key] = css
     return css
 
 
@@ -190,11 +201,15 @@ def build_all() -> list[tuple[str, int]]:
     out = root / frontend_setting("bundle_dir")
     out.mkdir(parents=True, exist_ok=True)
     written = []
+    from .purge import split_states
+
     for name in declared():
         css = render(name)
         (out / f"{name}.css").write_text(css, encoding="utf-8")
+        (out / f"{name}.later.css").write_text(split_states(css)[1] + "\n", encoding="utf-8")
         written.append((name, len(css.encode("utf-8"))))
+    keep = {f"{name}.css" for name in declared()} | {f"{name}.later.css" for name in declared()}
     for stale in out.glob("*.css"):
-        if stale.stem not in declared():
+        if stale.name not in keep:
             stale.unlink()
     return written

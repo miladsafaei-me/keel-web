@@ -231,7 +231,7 @@ _DEFAULTS = {
             "scan_roots": (),
             "skip_dirs": None,
         },
-        "media_variants": {"dir": "_v", "quality": 82, "max_age": 31536000, "max_bytes_per_pixel": None, "min_quality": 40, "soften_radius": 0},
+        "media_variants": {"dir": "_v", "quality": 82, "max_age": 31536000, "max_bytes_per_pixel": None, "min_quality": 40, "soften_radius": 0, "source_hook": None},
         # Class or id names (a trailing "*" makes a prefix) that only script adds, kept by the inline CSS purge.
         "purge_safelist": (),
         # Class prefixes of components hidden at first paint (a drawer, a search panel): their rules load later,

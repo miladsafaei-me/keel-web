@@ -23,6 +23,13 @@ budget, the floor and the radius are part of the signature, so changing any of t
 for the 16:9, 4:3 and 1:1 images an article's structured data names. It never upscales either:
 a source too small for ``width`` gives the crop at the size the source allows.
 
+**Source hook.** ``media_variants["source_hook"]``, a dotted path to ``hook(source: Path)``, lets a host make a
+variant from another file than the one the URL names and finish it after the crop: it returns ``(path, finish)``,
+where ``finish(frame) -> frame`` runs on the cropped and resized frame (or is None), or None to leave the source as
+it is. A host that stamps its logo on generated pictures uses it to cut every crop from the clean picture and stamp
+the crop, so no crop cuts the logo in half. The hook's ``version`` attribute, when it has one, is part of the
+signature, so a new stamp renames every variant it touches.
+
 **What passes through untouched.** Anything that is not a raster file under
 ``MEDIA_ROOT``: a static asset, an SVG, an external URL, a missing file, or a path that
 resolves outside the media root. Those keep their own ``src`` and get no ``srcset``.
@@ -70,6 +77,9 @@ def _target(url: str, suffix: str):
     key = f"{stat.st_size}:{stat.st_mtime_ns}:{conf['quality']}"
     if budget:
         key += f":{budget}:{conf.get('min_quality', 40)}:{conf.get('soften_radius', 0)}"
+    hook = _source_hook()
+    if hook is not None:
+        key += f":hook:{getattr(hook, 'version', '')}"
     signature = hashlib.sha1(key.encode()).hexdigest()[:10]
     return root, source, source.parent / conf["dir"] / f"{source.stem}.{signature}.{suffix}.webp", conf["quality"]
 
@@ -110,11 +120,25 @@ def crop_variant_url(url: str, width: int, ratio: tuple[int, int]) -> dict | Non
     return {"url": settings.MEDIA_URL + quote(target.relative_to(root).as_posix()), "width": size[0], "height": size[1]}
 
 
+def _source_hook():
+    path = frontend_setting("media_variants").get("source_hook")
+    if not path:
+        return None
+    from django.utils.module_loading import import_string
+
+    return import_string(path) if isinstance(path, str) else path
+
+
 def _render(source: Path, target: Path, width: int, quality: int, ratio: tuple[int, int] | None = None) -> bool:
     tmp = None
     try:
         from PIL import Image
 
+        finish = None
+        hook = _source_hook()
+        swap = hook(source) if hook is not None else None
+        if swap:
+            source, finish = swap
         with Image.open(source) as image:
             image.load()
             has_alpha = image.mode in ("RGBA", "LA", "P") or "transparency" in image.info
@@ -127,6 +151,8 @@ def _render(source: Path, target: Path, width: int, quality: int, ratio: tuple[i
             frame = frame.crop((left, top, left + box_w, top + box_h))
         if frame.width > width:
             frame = frame.resize((width, max(1, round(frame.height * width / frame.width))), Image.LANCZOS)
+        if finish is not None:
+            frame = finish(frame)
         target.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=target.parent, suffix=".tmp")
         os.close(fd)

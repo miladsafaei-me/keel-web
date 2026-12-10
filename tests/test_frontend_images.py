@@ -104,3 +104,21 @@ class MediaImageTests(SimpleTestCase):
             budgeted = images.variant_url("/media/logos/noise.png", 400)
         self.assertNotEqual(plain, budgeted)
         self.assertLess(self.file_for(budgeted).stat().st_size, self.file_for(plain).stat().st_size)
+
+    def test_a_source_hook_crops_another_file_and_finishes_the_crop(self):
+        clean = self.root / "logos" / "_clean" / "brand.png"
+        clean.parent.mkdir()
+        Image.new("RGB", (512, 512), (10, 200, 10)).save(clean)
+        seen = []
+
+        def hook(source):
+            seen.append(source.name)
+            alt = source.parent / "_clean" / source.name
+            return (alt, lambda frame: frame.transpose(Image.FLIP_LEFT_RIGHT)) if alt.is_file() else None
+
+        hook.version = "1"
+        with override_settings(KEEL_WEB={"frontend": {"media_variants": {"source_hook": hook}}}):
+            crop = images.crop_variant_url("/media/logos/brand.png", 100, (1, 1))
+        self.assertEqual(seen, ["brand.png"])
+        with Image.open(self.file_for(crop["url"])) as made:
+            self.assertEqual(made.convert("RGB").getpixel((50, 50))[1] > 150, True)

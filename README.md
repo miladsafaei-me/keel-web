@@ -232,6 +232,9 @@ KEEL_WEB = {
   they keep Lighthouse's "Reduce unused CSS" under its 10 KB line.
 - **`{% inline_static_script "site/theme.js" %}`** writes a small static script into a
   `<script>` element, for code that must run before the first paint.
+- **`{% inline_static_styles "a.css" "b.css" %}`** (or one list of paths) writes static stylesheets into one
+  `<style>` element, minified, relative `url()`s made absolute: for the few small sheets a page needs on top of
+  its bundle (the components one article draws), which as `<link>`s would each block the first paint.
 - **`{% icon_font_preload %}`** preloads the solid icon font actually in use.
 - **`{% media_img url 48 48 class="logo" alt="" %}`** writes an `<img>` whose `src` is a
   WebP at the box width and whose `srcset` adds 2x, generated once beside the source under

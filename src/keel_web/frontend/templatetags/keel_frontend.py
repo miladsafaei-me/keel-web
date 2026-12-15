@@ -5,6 +5,7 @@
     {% css_bundle_inline "site" %}               the built bundle in a <style>, else the links above
     {% css_bundle_inline "site" purge=True %}    the same, trimmed per page by PurgeInlineCssMiddleware
     {% inline_static_script "site/theme.js" %}   a small static script written into the page
+    {% inline_static_styles paths %}             static stylesheets written into one <style>
     {% icon_font_preload %}                      preload for the solid icon font in use
     {% media_img url 48 48 class="logo" alt="" %}  <img> with WebP src + 1x/2x srcset
 """
@@ -91,6 +92,22 @@ def inline_static_script(path):
         with open(found, encoding="utf-8") as handle:
             _SCRIPTS[path] = handle.read().strip().replace("</", "<\\/")
     return format_html("<script>{}</script>", mark_safe(_SCRIPTS[path]))
+
+
+@register.simple_tag
+def inline_static_styles(*paths):
+    """Static stylesheets written into one ``<style>`` element, in the order given, so a page that needs a few
+    small sheets on top of its bundle (the components one article draws, say) waits for no request. Takes paths or
+    one list of paths; writes nothing for none. Read once per process outside DEBUG."""
+    if len(paths) == 1 and isinstance(paths[0], (list, tuple)):
+        paths = tuple(paths[0])
+    if not paths:
+        return ""
+    try:
+        css = bundles.inline_static_css(paths)
+    except FileNotFoundError as exc:
+        raise template.TemplateSyntaxError(str(exc)) from exc
+    return format_html("<style>{}</style>", mark_safe(css))
 
 
 @register.simple_tag

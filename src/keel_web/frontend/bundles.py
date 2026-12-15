@@ -159,6 +159,28 @@ def render(name: str) -> str:
 _INLINE: dict[str, str] = {}
 
 
+def absolute_urls(css: str, path: str) -> str:
+    """``css``, read from the static file ``path``, with each relative ``url()`` turned into its hashed static URL
+    and every ``</`` escaped, ready for a ``<style>`` element."""
+    base_dir = posixpath.dirname(path)
+
+    def absolute(match: re.Match[str]) -> str:
+        target = match.group("target").strip()
+        if target.startswith(_ABSOLUTE):
+            return match.group(0)
+        cut = min((i for i in (target.find("?"), target.find("#")) if i >= 0), default=len(target))
+        resolved = posixpath.normpath(posixpath.join(base_dir, target[:cut]))
+        try:
+            url = static(resolved)
+        except ValueError:
+            # Not in the manifest (a file collectstatic never saw): the plain static URL still resolves.
+            url = settings.STATIC_URL + resolved
+        return f"url('{url}{target[cut:]}')"
+
+    # A "</style" inside the text would end the element early.
+    return _URL_RE.sub(absolute, css).replace("</", "<\\/")
+
+
 def inline_css(name: str, first_only: bool = False) -> str:
     """The built bundle's text for a ``<style>`` element: each relative ``url()`` becomes its hashed static URL.
     With ``first_only`` the interaction rules (``purge.split_states``) are left out: they load from ``later_path``.
@@ -172,23 +194,25 @@ def inline_css(name: str, first_only: bool = False) -> str:
         from .purge import split_states
 
         css = split_states(css)[0]
-    bundle_dir = posixpath.dirname(path)
+    css = absolute_urls(css, path)
+    _INLINE[key] = css
+    return css
 
-    def absolute(match: re.Match[str]) -> str:
-        target = match.group("target").strip()
-        if target.startswith(_ABSOLUTE):
-            return match.group(0)
-        cut = min((i for i in (target.find("?"), target.find("#")) if i >= 0), default=len(target))
-        resolved = posixpath.normpath(posixpath.join(bundle_dir, target[:cut]))
-        try:
-            url = static(resolved)
-        except ValueError:
-            # Not in the manifest (a file collectstatic never saw): the plain static URL still resolves.
-            url = settings.STATIC_URL + resolved
-        return f"url('{url}{target[cut:]}')"
 
-    # A "</style" inside the text would end the element early.
-    css = _URL_RE.sub(absolute, css).replace("</", "<\\/")
+def inline_static_css(paths: tuple[str, ...] | list[str]) -> str:
+    """Several static stylesheets (``path`` as given to ``{% static %}``) as one minified text for a ``<style>``
+    element, in the order given, each relative ``url()`` made absolute. Read once per process outside DEBUG.
+    A path no finder knows raises ``FileNotFoundError``."""
+    key = "static:" + "|".join(paths)
+    if key in _INLINE and not settings.DEBUG:
+        return _INLINE[key]
+    parts = []
+    for path in paths:
+        found = find_source(path)
+        if found is None:
+            raise FileNotFoundError(f"inline_static_styles: no static file {path!r}")
+        parts.append(absolute_urls(found.read_text(encoding="utf-8"), path))
+    css = minify_css("\n".join(parts)).strip()
     _INLINE[key] = css
     return css
 

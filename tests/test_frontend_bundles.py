@@ -35,8 +35,8 @@ class CssBundleTests(SimpleTestCase):
         override.enable()
         self.addCleanup(override.disable)
 
-    def render(self, text):
-        return Template("{% load keel_frontend %}" + text).render(Context())
+    def render(self, text, context=None):
+        return Template("{% load keel_frontend %}" + text).render(Context(context or {}))
 
     def test_relative_urls_are_rebased_onto_the_bundle_directory(self):
         css = bundles.render("site")
@@ -103,6 +103,20 @@ class CssBundleTests(SimpleTestCase):
         (self.static / "js").mkdir()
         (self.static / "js" / "theme.js").write_text("var a = '</b>';\n")
         self.assertEqual(self.render('{% inline_static_script "js/theme.js" %}'), "<script>var a = '<\\/b>';</script>")
+
+    def test_static_stylesheets_are_written_into_one_style_element(self):
+        (self.static / "cp").mkdir()
+        (self.static / "cp" / "a.css").write_text(".a {\n  color: red;\n}\n")
+        (self.static / "cp" / "b.css").write_text(".b { background: url(../img/ground.png); }\n")
+        html = self.render('{% inline_static_styles "cp/a.css" "cp/b.css" %}')
+        self.assertTrue(html.startswith("<style>.a{color:red}") and html.endswith("</style>"))
+        self.assertIn("url('/static/img/ground.png')", html)
+
+    def test_inline_static_styles_takes_a_list_and_writes_nothing_for_none(self):
+        (self.static / "cp").mkdir()
+        (self.static / "cp" / "a.css").write_text(".a{color:red}")
+        self.assertEqual(self.render("{% inline_static_styles sheets %}", {"sheets": ["cp/a.css"]}), "<style>.a{color:red}</style>")
+        self.assertEqual(self.render("{% inline_static_styles sheets %}", {"sheets": []}), "")
 
 
 class PurgeTests(SimpleTestCase):

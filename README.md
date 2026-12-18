@@ -401,6 +401,64 @@ KEEL_WEB = {
 | `browser_max_age` | `0` | `max-age` given to a let-through response that had no `Cache-Control`. |
 | `template` | `None` | Template for the 451 page (context: `country_code`); `None` renders a minimal page. |
 
+## Anti-spam gate (`keel_web.antispam`)
+
+One gate for every public form: contact, sign-up, comments and reviews. It is a
+plain module (no app, nothing in `INSTALLED_APPS`); the host keeps its own markup,
+field names and view. Moved from SignalBots `core/services/antispam.py` in v0.15.0.
+
+| Layer | Check | Field on refusal |
+|---|---|---|
+| A1 | Honeypot: a hidden field that must stay empty | `__all__` |
+| A3 | Signed form token that page script moves into the form; refuses missing, tampered or older than `form_max_age` | `__all__` |
+| A2 | Fill time measured in the browser, under `min_fill_ms` refused | `__all__` |
+| A4 | One-digit sum drawn as a PNG, answer only inside a signed token | `captcha` |
+| B3, B1, B2 | Fixed-window limits for the whole scope, per IP, per email | `__all__`, `email` |
+| D1, D2 | Throwaway email domains, a domain with no MX or A record (needs `dnspython`, fails open) | `email` |
+
+Render the form:
+
+```python
+from keel_web import antispam
+
+ctx.update(antispam.issue())   # {"form_token": ..., "captcha": {"a", "b", "op", "token", "image", "img_w", "img_h"}}
+```
+
+A page served from a cache must not bake the token and the sum into its HTML:
+return `antispam.issue()` from a JSON endpoint the page script calls when the
+form opens.
+
+The page script copies `form_token` into a hidden field and writes the
+milliseconds from the form becoming usable to submit into another. The sum shows
+as `captcha.image` (fall back to `a`, `op`, `b` as text when it is None), and
+`captcha.token` goes in a hidden field.
+
+Check the submission:
+
+```python
+try:
+    antispam.check_submission(
+        scope="comment", ip=antispam.client_ip(request), email=email,
+        honeypot=post.get("website"), form_token=post.get("xx_ft"), elapsed=post.get("xx_elapsed"),
+        captcha_answer=post.get("xx_captcha"), captcha_token=post.get("xx_captcha_token"),
+        ip_limit=(5, 600),          # optional, per call
+    )
+except antispam.SpamRejection as exc:
+    errors[exc.field] = exc.message
+```
+
+The single checks (`check_honeypot`, `check_form_token`, `check_min_fill_time`,
+`check_math_captcha`, `check_rate_limits`, `rate_limit_ip`,
+`rate_limit_identifier`, `rate_limit_global`, `check_email_provider`) stay public
+for a form that needs its own order, a sign-in form for one.
+
+Settings, all optional, under `KEEL_WEB["antispam"]`: `contact_email` (named in
+refusal messages), `client_ip_header` (default `HTTP_CF_CONNECTING_IP`; None reads
+`REMOTE_ADDR` only), `form_max_age`, `min_fill_ms`, `ip_limit`, `email_limit`,
+`global_limit` (each `(count, seconds)`), `mx_cache_seconds`,
+`extra_disposable_domains`, `captcha_colors`. Install `keel-web[antispam]` for the
+mail-server check.
+
 ## Admin theme (`keel_web.admin_theme`)
 
 The stock Django admin, drawn in the staff-panel look: a dark sidebar built from the

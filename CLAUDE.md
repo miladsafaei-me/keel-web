@@ -65,6 +65,10 @@ Remaining and follow-up work for this project is tracked in [TODO.md](TODO.md), 
     pages: answers a same-origin browser fetch, a trusted origin or a bearer token,
     refuses the rest with a 403, and marks every guarded response `noindex` and
     `private, no-store`. Off by default (`KEEL_WEB["api_guard"]`).
+  - `keel_web.antispam` - the anti-spam gate for public forms (honeypot, signed form token, fill
+    time, image math captcha, rate limits per scope, throwaway and mail-less email domains):
+    `issue()` when the form renders, `check_submission()` when it returns. A plain module, no app.
+    Configured by `KEEL_WEB["antispam"]`; README "Anti-spam gate".
   - `keel_web.geo_block.GeoBlockMiddleware` - answers 451 to a visitor whose
     `CF-IPCountry` names a configured country, serving admin/login prefixes, signed-in
     staff and DNS-verified search-engine crawlers from anywhere, and keeping every

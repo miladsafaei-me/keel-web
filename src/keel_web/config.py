@@ -213,6 +213,38 @@ _DEFAULTS = {
         "browser_max_age": 0,
         "template": None,
     },
+    # keel_web.antispam: the anti-spam gate for public forms (contact, sign-up,
+    # comments). See README.md, "Anti-spam gate".
+    "antispam": {
+        # Address named in the messages that tell a blocked person how else to reach
+        # the site. Empty leaves that sentence out.
+        "contact_email": "",
+        # META key of the real client IP set by a trusted proxy (Cloudflare's
+        # CF-Connecting-IP). None reads REMOTE_ADDR only.
+        "client_ip_header": "HTTP_CF_CONNECTING_IP",
+        # A form older than this needs a reload (seconds); also the captcha's life.
+        "form_max_age": 60 * 60 * 3,
+        # A form sent faster than this (client-measured ms) is treated as a bot.
+        "min_fill_ms": 1500,
+        # Default limits per scope: (count, window seconds). A call may pass its own.
+        "ip_limit": (3, 600),
+        "email_limit": (3, 3600),
+        "global_limit": (60, 3600),
+        # How long a domain's mail-server verdict is cached (seconds).
+        "mx_cache_seconds": 60 * 60 * 24,
+        # Extra throwaway email domains on top of the package list.
+        "extra_disposable_domains": (),
+        # Colours of the captcha image, RGBA tuples. The image is drawn on its own
+        # opaque panel, so one PNG reads in both colour themes.
+        "captcha_colors": {
+            "panel": (14, 20, 40, 255),
+            "border": (96, 165, 250, 70),
+            "digit": (233, 239, 248, 255),
+            "operator": (122, 179, 255, 255),
+            "noise": (120, 140, 170),
+            "stroke": (150, 170, 205, 48),
+        },
+    },
     # keel_web.frontend: CSS bundles, the Font Awesome subset and responsive media
     # images. See README.md, "Front-end delivery".
     "frontend": {
@@ -302,6 +334,16 @@ def frontend_setting(key):
     """Return ``KEEL_WEB["frontend"][key]``, a nested dict merged over its defaults."""
     configured = getattr(settings, "KEEL_WEB", {}).get("frontend", {}) or {}
     default = _DEFAULTS["frontend"][key]
+    value = configured.get(key, default)
+    if isinstance(default, dict) and isinstance(value, dict) and value is not default:
+        return {**default, **value}
+    return value
+
+
+def antispam_setting(key):
+    """Return ``KEEL_WEB["antispam"][key]``, a nested dict merged over its defaults."""
+    configured = getattr(settings, "KEEL_WEB", {}).get("antispam", {}) or {}
+    default = _DEFAULTS["antispam"][key]
     value = configured.get(key, default)
     if isinstance(default, dict) and isinstance(value, dict) and value is not default:
         return {**default, **value}

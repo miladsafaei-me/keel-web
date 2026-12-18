@@ -161,3 +161,16 @@ class CheckSubmissionTests(Base):
             with self.assertRaises(SpamRejection):
                 antispam.check_submission(**self.valid(captcha_answer="99"))
         antispam.check_submission(**self.valid())
+
+
+class CaptchaFontTests(Base):
+    def test_digits_are_drawn_large_without_system_fonts(self):
+        """A slim image with no fonts must not fall back to the few-pixel bitmap font."""
+        with mock.patch.object(antispam, "CAPTCHA_FONT_CANDIDATES", ("/nonexistent/font.ttf",)):
+            font = antispam._load_font(64)
+        left, top, right, bottom = font.getbbox("8")
+        self.assertGreater(bottom - top, 30)
+
+    def test_a_missing_configured_font_falls_through(self):
+        with override_settings(KEEL_WEB={"antispam": {"captcha_font": "/nonexistent/brand.woff2"}}):
+            self.assertIsNotNone(antispam.render_math_captcha_image(3, 4, "+"))

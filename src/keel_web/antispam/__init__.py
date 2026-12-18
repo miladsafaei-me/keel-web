@@ -107,14 +107,45 @@ def issue_math_challenge() -> dict:
 
 
 def _load_font(size: int):
+    """The host's ``captcha_font`` first, then the system fonts, then Pillow's own scalable font.
+
+    A slim image ships no system fonts, and Pillow's old bitmap default is a few
+    pixels high, so the last resort asks for the scalable default at ``size``.
+    """
     from PIL import ImageFont
 
-    for path in CAPTCHA_FONT_CANDIDATES:
+    configured = antispam_setting("captcha_font")
+    for path in ((str(configured),) if configured else ()) + CAPTCHA_FONT_CANDIDATES:
         try:
-            return ImageFont.truetype(path, size)
+            font = ImageFont.truetype(path, size)
         except OSError:
             continue
-    return ImageFont.load_default()
+        _set_bold(font)
+        return font
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:  # Pillow before 10.1 has no scalable default
+        return ImageFont.load_default()
+
+
+def _set_bold(font) -> None:
+    """Draw a variable font (a brand woff2, say) at weight 700 instead of its default, often Thin."""
+    try:
+        axes = font.get_variation_axes()
+    except Exception:  # noqa: BLE001 - not a variable font, or FreeType without variation support
+        return
+    values = []
+    for axis in axes:
+        name = axis.get("name")
+        name = name.decode("ascii", "ignore") if isinstance(name, bytes) else str(name)
+        if name.lower() == "weight":
+            values.append(max(axis["minimum"], min(axis["maximum"], 700)))
+        else:
+            values.append(axis["default"])
+    try:
+        font.set_variation_by_axes(values)
+    except Exception:  # noqa: BLE001 - keep the default instance
+        return
 
 
 def render_math_captcha_image(a: int, b: int, op: str) -> str | None:

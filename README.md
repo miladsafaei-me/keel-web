@@ -456,7 +456,9 @@ Settings, all optional, under `KEEL_WEB["antispam"]`: `contact_email` (named in
 refusal messages), `client_ip_header` (default `HTTP_CF_CONNECTING_IP`; None reads
 `REMOTE_ADDR` only), `form_max_age`, `min_fill_ms`, `ip_limit`, `email_limit`,
 `global_limit` (each `(count, seconds)`), `mx_cache_seconds`,
-`extra_disposable_domains`, `captcha_colors`. Install `keel-web[antispam]` for the
+`extra_disposable_domains`, `captcha_font` (a font file for the digits, a variable
+font drawn at weight 700; without it the system fonts, then Pillow's scalable
+font), `captcha_colors`. Install `keel-web[antispam]` for the
 mail-server check.
 
 ## Admin theme (`keel_web.admin_theme`)

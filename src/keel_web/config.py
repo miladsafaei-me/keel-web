@@ -234,6 +234,9 @@ _DEFAULTS = {
         "mx_cache_seconds": 60 * 60 * 24,
         # Extra throwaway email domains on top of the package list.
         "extra_disposable_domains": (),
+        # A font file for the captcha digits (TrueType, OpenType or WOFF2; a variable font is drawn at weight 700).
+        # None tries the system fonts, then Pillow's own scalable font.
+        "captcha_font": None,
         # Colours of the captcha image, RGBA tuples. The image is drawn on its own
         # opaque panel, so one PNG reads in both colour themes.
         "captcha_colors": {
